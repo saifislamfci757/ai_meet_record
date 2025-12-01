@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="bn">
+
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>My Otter.ai – MVP v1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+
+  <body class="bg-gray-50">
+    <div class="max-w-4xl mx-auto p-6">
+      <h1 class="text-4xl font-bold text-center my-8 text-blue-600">আমার AI Meeting Notetaker</h1>
+
+      <div class="bg-white rounded-xl shadow-lg p-8">
+        <!-- বাটন -->
+        <div class="text-center mb-8">
+          <button id="startBtn"
+            class="bg-green-500 hover:bg-green-600 text-white text-xl px-10 py-5 rounded-full font-bold">
+            Start Meeting
+          </button>
+          <button id="stopBtn"
+            class="bg-red-500 hover:bg-red-600 text-white text-xl px-10 py-5 rounded-full font-bold ml-4 hidden">
+            Stop & Generate Summary
+          </button>
+        </div>
+
+        <!-- লাইভ ট্রান্সক্রিপ্ট -->
+        <div id="transcript" class="bg-gray-100 p-6 rounded-lg min-h-96 text-lg leading-relaxed"></div>
+
+        <!-- সামারি -->
+        <div id="summary" class="mt-8 p-6 bg-blue-50 rounded-lg hidden">
+          <h2 class="text-2xl font-bold mb-4">AI Summary</h2>
+          <div id="summaryText"></div>
+          <h3 class="text-xl font-bold mt-6 mb-2">Action Items</h3>
+          <ul id="actions" class="list-disc pl-6"></ul>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const startBtn = document.getElementById("startBtn");
+      const stopBtn = document.getElementById("stopBtn");
+      const transcriptDiv = document.getElementById("transcript");
+      const summaryDiv = document.getElementById("summary");
+      const summaryText = document.getElementById("summaryText");
+      const actionsList = document.getElementById("actions");
+
+      let recognition;
+      let finalTranscript = "";
+      let isRunning = false;
+
+      // তোমার OpenAI API কী এখানে বসাও
+      const OPENAI_API_KEY = "sk-XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"; // ← এখানে তোমার কী বসাও
+
+      if ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window) {
+        recognition = new (window.SpeechRecognition || window.webkitSpeechRecognition)();
+        recognition.lang = "bn-BD,en-US"; // বাংলা + ইংরেজি
+        recognition.interimResults = true;
+        recognition.continuous = true;
+
+        let lastSpeaker = "You";
+        let silenceTimer;
+
+        recognition.onresult = (event) => {
+          let interim = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            const result = event.results[i];
+            if (result.isFinal) {
+              const text = result[0].transcript.trim();
+              // সিম্পল স্পিকার ডিটেকশন (যদি নতুন লাইন হয়)
+              finalTranscript += `<br><span class="font-bold text-blue-600">${lastSpeaker}:</span> ${text}`;
+              transcriptDiv.innerHTML = finalTranscript + `<span class="text-gray-500">${interim}</span>`;
+            } else {
+              interim = result[0].transcript;
+            }
+          }
+          // সাইলেন্স ডিটেক্ট করে স্পিকার চেঞ্জ
+          clearTimeout(silenceTimer);
+          silenceTimer = setTimeout(() => {
+            lastSpeaker = lastSpeaker === "You" ? "Speaker 2" : "You";
+          }, 2000);
+        };
+
+        recognition.onerror = (e) => console.error(e);
+      }
+
+      startBtn.onclick = () => {
+        if (isRunning) return;
+        recognition.start();
+        isRunning = true;
+        startBtn.classList.add("hidden");
+        stopBtn.classList.remove("hidden");
+        transcriptDiv.innerHTML = "শুনছি... কথা বলো!";
+        finalTranscript = "";
+      };
+
+      stopBtn.onclick = async () => {
+        recognition.stop();
+        isRunning = false;
+        startBtn.classList.remove("hidden");
+        stopBtn.classList.add("hidden");
+
+        // OpenAI দিয়ে সামারি বানাও
+        if (finalTranscript.length > 10) {
+          const rawText = finalTranscript.replace(/<[^>]*>/g, ""); // HTML ট্যাগ সরাও
+          const response = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${OPENAI_API_KEY}`
+            },
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              messages: [
+                { role: "system", content: "তুমি একজন প্রফেশনাল মিটিং অ্যাসিস্ট্যান্ট। নিচের ট্রান্সক্রিপ্ট থেকে সংক্ষিপ্ত সামারি এবং Action Items বানাও। বাংলায় লিখো।" },
+                { role: "user", content: rawText }
+              ],
+              temperature: 0.5
+            })
+          });
+
+          const data = await response.json();
+          const aiText = data.choices[0].message.content;
+
+          summaryText.innerHTML = aiText.replace(/\n/g, "<br>");
+          summaryDiv.classList.remove("hidden");
+        }
+      };
+    </script>
+  </body>
+
+</html>

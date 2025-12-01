@@ -1,0 +1,93 @@
+require('dotenv').config();
+const puppeteer = require('puppeteer');
+const { getStream } = require('puppeteer-stream');
+const fs = require('fs');
+const path = require('path');
+
+(async () => {
+  console.log('🚀 Google Meet Bot শুরু হচ্ছে...');
+
+  const browser = await puppeteer.launch({
+    headless: false,  // দেখতে চাইলে false রাখো, প্রোডাকশনে true করো
+    defaultViewport: null,
+    userDataDir: './user_data',  // লগইন সেভ করার জন্য
+    args: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--use-fake-ui-for-media-stream',  // অটো মিডিয়া অ্যাক্সেস
+      '--auto-select-desktop-audio-capture'  // অডিও ক্যাপচার
+    ]
+  });
+
+
+
+  const page = await browser.newPage();
+  await page.goto('https://accounts.google.com', { waitUntil: 'networkidle0' });
+
+
+  // লগইন চেক (প্রথমবার করো, পরে স্কিপ)
+  if (page.url().includes('accounts.google.com/signin')) {
+  
+    console.log(2);
+
+    await page.type('#identifierId', process.env.GMAIL);
+    await page.click('#identifierNext');
+    await page.waitForTimeout(3000);
+
+    const passwordInput = await page.waitForSelector('input[type="password"]');
+    await passwordInput.type(process.env.GPASS);
+    await page.click('#passwordNext');
+    await page.waitForNavigation({ waitUntil: 'networkidle0' });
+    console.log('✅ লগইন সাকসেস! পরেরবার আর লাগবে না।');
+  }
+  console.log(1);
+
+  // Meet লিঙ্কে যাও
+  console.log('📱 Meet-এ যাচ্ছি...');
+  await page.goto(process.env.MEET_LINK, { waitUntil: 'networkidle0' });
+  await page.waitForTimeout(8000);  // পেজ লোড হওয়ার জন্য
+
+  // মাইক + ক্যাম অফ করো
+  console.log('🔇 মাইক + ক্যাম অফ করছি...');
+  await page.keyboard.down('ControlLeft');
+  await page.keyboard.press('KeyD');  // মাইক অফ (Ctrl+D)
+  await page.keyboard.press('KeyE');  // ক্যাম অফ (Ctrl+E)
+  await page.keyboard.up('ControlLeft');
+  await page.waitForTimeout(2000);
+
+  // Join now বাটন খুঁজে ক্লিক
+  const joinButton = await page.waitForSelector('span:has-text("Join now"), span:has-text("Ask to join")');
+  await joinButton.click();
+  console.log('✅ বট Meet-এ জয়েন হয়েছে! ১০-২০ সেকেন্ড অপেক্ষা করো।');
+
+  await page.waitForTimeout(5000);  // জয়েন কনফার্ম
+
+  // অটো রেকর্ডিং শুরু (অডিও ক্যাপচার)
+  console.log('🎙️ রেকর্ডিং শুরু হচ্ছে...');
+  const stream = await getStream(page, {
+    audio: true,
+    video: false,  // শুধু অডিও, ভিডিও না চাইলে
+    mimeType: 'audio/webm'
+  });
+
+  const timestamp = Date.now();
+  const outputFile = path.join(__dirname, `recording_${timestamp}.webm`);
+  const fileStream = fs.createWriteStream(outputFile);
+  stream.pipe(fileStream);
+
+  fileStream.on('finish', () => {
+    console.log(`💾 রেকর্ডিং সেভ হয়েছে: ${outputFile}`);
+  });
+
+  // মিটিং শেষ হলে (Ctrl+C চাপলে) বন্ধ করো
+  process.on('SIGINT', async () => {
+    console.log('\n⏹️ রেকর্ডিং থামছে...');
+    stream.destroy();
+    fileStream.close();
+    await browser.close();
+    console.log('👋 বট বন্ধ হয়েছে।');
+    process.exit(0);
+  });
+
+  console.log('⏳ রেকর্ডিং চলছে... মিটিং শেষ হলে Ctrl+C চাপো।');
+})();

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="bn">
+
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>সিস্টেম অডিও রেকর্ডার (ট্যাব + মাইক)</title>
+    <style>
+      body {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        text-align: center;
+        padding: 30px 15px;
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+
+      .container {
+        background: rgba(0, 0, 0, 0.4);
+        padding: 40px 20px;
+        border-radius: 20px;
+        max-width: 500px;
+        margin: 0 auto;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      }
+
+      h1 {
+        font-size: 28px;
+        margin-bottom: 10px;
+      }
+
+      p {
+        font-size: 18px;
+        opacity: 0.9;
+      }
+
+      button {
+        padding: 18px 35px;
+        margin: 12px;
+        font-size: 20px;
+        font-weight: bold;
+        cursor: pointer;
+        border: none;
+        border-radius: 15px;
+        transition: all 0.3s;
+      }
+
+      #startBtn {
+        background: #4CAF50;
+        box-shadow: 0 8px #2e7d32;
+      }
+
+      #startBtn:active {
+        transform: translateY(4px);
+        box-shadow: 0 4px #2e7d32;
+      }
+
+      #stopBtn {
+        background: #f44336;
+        box-shadow: 0 8px #c62828;
+        display: none;
+      }
+
+      #stopBtn:active {
+        transform: translateY(4px);
+        box-shadow: 0 4px #c62828;
+      }
+
+      #micBtn {
+        background: #2196F3;
+      }
+
+      #micBtn.active {
+        background: #ff9800 !important;
+      }
+
+      .status {
+        margin: 25px 0;
+        font-size: 22px;
+        font-weight: bold;
+        min-height: 30px;
+      }
+
+      #downloadLink {
+        display: none;
+        margin: 20px;
+        padding: 15px;
+        background: cyan;
+        color: #000;
+        text-decoration: none;
+        border-radius: 12px;
+        font-size: 20px;
+        font-weight: bold;
+      }
+
+      audio {
+        width: 90%;
+        margin: 20px auto;
+        display: none;
+      }
+
+      .tip {
+        margin-top: 30px;
+        font-size: 16px;
+        opacity: 0.8;
+      }
+    </style>
+  </head>
+
+  <body>
+
+    <div class="container">
+      <h1>সিস্টেম অডিও রেকর্ডার</h1>
+      <p>ট্যাবের শব্দ + মাইক (অপশনাল) রেকর্ড করো</p>
+      <p style="background:rgba(255,255,255,0.2);padding:10px;border-radius:10px;">
+        Chrome/Edge-এ <strong>“Share audio”</strong> টিক দিতে ভুলো না!
+      </p>
+
+      <button id="startBtn">রেকর্ডিং শুরু করো</button>
+      <button id="stopBtn">রেকর্ডিং বন্ধ করো</button>
+      <br>
+      <button id="micBtn">মাইক যোগ করো</button>
+
+      <div class="status" id="status">স্ট্যাটাস: রেডি</div>
+
+      <a id="downloadLink" href="#" download>ডাউনলোড করো</a>
+      <audio id="preview" controls></audio>
+
+      <div class="tip">
+        বট থেকে এসেছ? শুধু সবুজ বোতামে ক্লিক করো → "Entire screen" বা "Chrome Tab" → Share audio চেক করো → শুরু!
+      </div>
+    </div>
+
+    <script>
+      let recorder, audioStream;
+      const startBtn = document.getElementById('startBtn');
+      const stopBtn = document.getElementById('stopBtn');
+      const micBtn = document.getElementById('micBtn');
+      const status = document.getElementById('status');
+      const downloadLink = document.getElementById('downloadLink');
+      const preview = document.getElementById('preview');
+
+      let includeMic = false;
+
+      //  
+      micBtn.onclick = () => {
+        includeMic = !includeMic;
+        micBtn.textContent = includeMic ? "মাইক চালু আছে ✓" : "মাইক যোগ করো";
+        micBtn.classList.toggle('active', includeMic);
+      };
+
+      // অটো স্টার্ট যদি লিংক থেকে আসে (বটের জন্য পারফেক্ট)
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get('auto') === 'start' || urlParams.get('mic') === 'on') {
+        includeMic = true;
+        micBtn.textContent = "মাইক চালু আছে ✓";
+        micBtn.classList.add('active');
+        setTimeout(() => startBtn.click(), 800); // ছোট ডিলে দিয়ে ইউজার জেসচার থাকে
+      }
+
+      // রেকর্ডিং শুরু
+      startBtn.onclick = async () => {
+        status.textContent = "অনুমতি নিচ্ছে...";
+        try {
+          const displayStream = await navigator.mediaDevices.getDisplayMedia({
+            video: { mediaSource: "screen" },
+            audio: {
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: false,
+              sampleRate: 48000
+            }
+          });
+
+          let finalStream;
+          if (includeMic) {
+            const micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const destination = audioContext.createMediaStreamDestination();
+
+            // সিস্টেম অডিও মিক্স
+            if (displayStream.getAudioTracks().length > 0) {
+              const systemSource = audioContext.createMediaStreamSource(displayStream);
+              systemSource.connect(destination);
+            }
+            // মাইক মিক্স
+            if (micStream.getAudioTracks().length > 0) {
+              const micSource = audioContext.createMediaStreamSource(micStream);
+              micSource.connect(destination);
+            }
+            finalStream = destination.stream;
+          } else {
+            finalStream = displayStream;
+          }
+
+          // 
+          const audioOnlyStream = new MediaStream(finalStream.getAudioTracks());
+
+          recorder = new MediaRecorder(audioOnlyStream, { mimeType: 'audio/webm;codecs=opus' });
+          const chunks = [];
+
+          recorder.ondataavailable = e => chunks.push(e.data);
+          recorder.onstop = () => {
+            const blob = new Blob(chunks, { type: 'audio/webm' });
+            const url = URL.createObjectURL(blob);
+
+            const now = new Date();
+            const timestamp = now.toISOString().slice(0, 19).replace(/:/g, '-');
+
+            downloadLink.href = url;
+            downloadLink.download = `অডিও_রেকর্ডিং_${timestamp}.webm`;
+            downloadLink.textContent = "↓ রেকর্ড করা অডিও ডাউনলোড করো ↓";
+            downloadLink.style.display = "block";
+
+            preview.src = url;
+            preview.style.display = "block";
+
+            status.textContent = "রেকর্ডিং শেষ! ডাউনলোড করো";
+          };
+
+          recorder.start();
+          startBtn.style.display = "none";
+          stopBtn.style.display = "inline-block";
+          status.textContent = "রেকর্ডিং চলছে... লাল বোতামে ক্লিক করে বন্ধ করো";
+
+          // ইউজার যদি শেয়ারিং বন্ধ করে
+          displayStream.getTracks().forEach(t => t.onended = () => {
+            if (recorder.state === "recording") recorder.stop();
+          });
+
+        } catch (err) {
+          status.textContent = "অনুমতি দেওয়া হয়নি বা ব্রাউজার সাপোর্ট করে না";
+          console.error(err);
+        }
+      };
+
+      // স্টপ
+      stopBtn.onclick = () => {
+        if (recorder && recorder.state === "recording") recorder.stop();
+        if (audioStream) audioStream.getTracks().forEach(t => t.stop());
+        startBtn.style.display = "inline-block";
+        stopBtn.style.display = "none";
+        status.textContent = "রেকর্ডিং বন্ধ হয়েছে...";
+      };
+    </script>
+  </body>
+
+</html>

@@ -1,0 +1,22 @@
+{
+  "name": "google-meet-bot",
+  "version": "1.0.0",
+  "description": "Otter.ai clone: Auto join Google Meet and record",
+  "main": "join.js",
+  "scripts": {
+    "start": "node join.js",
+    "dev": "node join.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.6.1",
+    "puppeteer": "^22.15.0",
+    "puppeteer-stream": "^1.0.7"
+  },
+  "keywords": [
+    "meet-bot",
+    "record",
+    "puppeteer"
+  ],
+  "author": "Your Otter Clone",
+  "license": "MIT"
+}

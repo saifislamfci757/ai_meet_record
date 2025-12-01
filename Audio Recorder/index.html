@@ -1,0 +1,28 @@
+<!doctype html>
+<html>
+
+  <head>
+    <meta charset="utf-8" />
+    <title>Multi-audio Recorder</title>
+  </head>
+
+  <body>
+    <h2>Multi-user Audio Recorder (audio-only)</h2>
+
+    <div>
+      <label>Room ID: <input id="roomId" value="testroom" /></label>
+      <button id="joinBtn">Join Room</button>
+    </div>
+
+    <div style="margin-top:10px;">
+      <button id="startRec" disabled>Start Recording</button>
+      <button id="stopRec" disabled>Stop Recording</button>
+    </div>
+
+    <div id="status"></div>
+
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <script src="app.js"></script>
+  </body>
+
+</html>
